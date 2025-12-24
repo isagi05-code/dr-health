@@ -53,7 +53,7 @@
         /* --- MAIN CONTAINER (GLASSMORPHISM) --- */
         .interface-container {
             width: 90%;
-            max-width: 900px;
+            max-width: 1200px;
             height: 85vh;
             background: var(--container-bg);
             backdrop-filter: blur(16px);
@@ -62,7 +62,7 @@
             border-radius: 24px;
             box-shadow: var(--shadow);
             display: flex;
-            flex-direction: column;
+            flex-direction: row;
             position: relative;
             overflow: hidden;
             transition: all 0.4s ease;
@@ -70,6 +70,8 @@
 
         /* --- HEADER --- */
         header {
+            position: absolute;
+            top: 0; left: 0; right: 0;
             padding: 20px 30px;
             border-bottom: 1px solid var(--border-color);
             display: flex;
@@ -131,11 +133,22 @@
             transform: translateX(26px);
         }
 
+        /* --- LAYOUT SECTIONS --- */
+        .chat-section {
+            flex: 2;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid var(--border-color);
+            margin-top: 70px; /* Space for header */
+        }
+
         /* --- CHAT AREA --- */
         #chat-window {
             flex: 1;
             padding: 30px;
             overflow-y: auto;
+            padding-bottom: 20px;
+            height: 100%;
             display: flex;
             flex-direction: column;
             gap: 20px;
@@ -213,6 +226,139 @@
             transform: scale(1.05);
             box-shadow: 0 0 20px var(--accent-glow);
         }
+
+        select {
+            flex: 1;
+            padding: 15px 20px;
+            border-radius: 30px;
+            border: 1px solid var(--border-color);
+            background: rgba(255,255,255,0.05);
+            color: var(--text-main);
+            font-size: 1rem;
+            outline: none;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        select option { background: var(--bg-color); }
+
+        /* --- TABLE STYLES --- */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid var(--border-color);
+            text-align: left;
+        }
+        th {
+            background-color: rgba(255, 255, 255, 0.05);
+            font-weight: bold;
+        }
+
+        /* --- DASHBOARD SECTION --- */
+        .dashboard-section {
+            flex: 1;
+            background: rgba(0,0,0,0.02);
+            padding: 30px;
+            margin-top: 70px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+
+        .metric-card {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 20px;
+        }
+
+        .metric-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+        }
+
+        .progress-container {
+            height: 10px;
+            background: rgba(0,0,0,0.1);
+            border-radius: 5px;
+            overflow: hidden;
+            margin-bottom: 15px;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: var(--accent-primary);
+            width: 0%;
+            transition: width 0.5s ease;
+            box-shadow: 0 0 10px var(--accent-glow);
+        }
+
+        .metric-input-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        .metric-input-group input {
+            padding: 8px 15px;
+            font-size: 0.9rem;
+        }
+
+        .metric-input-group button {
+            padding: 0 15px;
+            font-size: 1.2rem;
+            line-height: 1;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--text-main);
+        }
+
+        .stat-target {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+        
+        .profile-form {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        /* Mobile Responsive */
+        @media (max-width: 900px) {
+            .interface-container {
+                flex-direction: column;
+                height: 95vh;
+                overflow-y: auto;
+            }
+            .chat-section {
+                height: 60vh;
+                border-right: none;
+                border-bottom: 1px solid var(--border-color);
+            }
+            .dashboard-section {
+                height: auto;
+                overflow: visible;
+            }
+        }
     </style>
 </head>
 <body data-theme="dark"> <!-- Default to Dark Mode for Futuristic feel -->
@@ -228,17 +374,57 @@
         </div>
     </header>
 
-    <div id="chat-window">
-        <div class="message bot-msg">
-            <strong>Welcome to Dr.Health!</strong> <br>
-            I'm here to create a personalized nutrition plan for you. <br><br>
-            Let's start with the basics: What's your <strong>age, sex, current weight, and height?</strong>
+    <!-- LEFT: CHAT -->
+    <div class="chat-section">
+        <div id="chat-window">
+            <div class="message bot-msg">
+                <strong>Welcome to Dr.Health!</strong> <br>
+                I'm here to create a personalized nutrition plan for you.
+            </div>
+        </div>
+
+        <div class="input-area">
+            <input type="text" id="user-input" placeholder="Type your response here..." autocomplete="off">
+            <button id="send-btn">SEND</button>
         </div>
     </div>
 
-    <div class="input-area">
-        <input type="text" id="user-input" placeholder="Type your response here..." autocomplete="off">
-        <button id="send-btn">SEND</button>
+    <!-- RIGHT: DASHBOARD -->
+    <div class="dashboard-section">
+        <!-- VIEW 1: PROFILE SETUP -->
+        <div id="profile-view">
+            <h3>Profile Settings</h3>
+            <div class="metric-card profile-form">
+                <div class="metric-input-group">
+                    <input type="number" id="p-age" placeholder="Age">
+                    <select id="p-sex" title="Select your sex">
+                        <option value="male">Male</option>
+                        <option value="female">Female</option>
+                    </select>
+                </div>
+                <div class="metric-input-group">
+                    <input type="number" id="p-weight" placeholder="Weight (kg)">
+                    <input type="number" id="p-height" placeholder="Height (cm)">
+                </div>
+                <select id="p-activity">
+                    <option value="sedentary">Sedentary (Desk job)</option>
+                    <option value="light">Light Activity (1-3 days/wk)</option>
+                    <option value="moderate">Moderate Activity (3-5 days/wk)</option>
+                    <option value="very_active">Very Active (6-7 days/wk)</option>
+                </select>
+                <button onclick="updateProfile()" style="width: 100%; padding: 15px;">CALCULATE PLAN</button>
+            </div>
+        </div>
+
+        <!-- VIEW 2: DAILY TRACKER -->
+        <div id="tracker-view" class="hidden">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                <h3 style="margin:0;">Daily Tracker</h3>
+                <button onclick="toggleView('profile')" style="padding:5px 15px; font-size:0.8rem; background:transparent; border:1px solid var(--accent-primary); color:var(--accent-primary);">Edit Profile</button>
+            </div>
+            <!-- Metrics will be generated here by JS -->
+            <div id="metrics-container"></div>
+        </div>
     </div>
 </div>
 
@@ -249,6 +435,20 @@
     const chatWindow = document.getElementById('chat-window');
     const userInput = document.getElementById('user-input');
     const sendBtn = document.getElementById('send-btn');
+    const metricsContainer = document.getElementById('metrics-container');
+    const profileView = document.getElementById('profile-view');
+    const trackerView = document.getElementById('tracker-view');
+
+    // --- STATE ---
+    let targets = null; // Will be populated by backend
+    let currentIntake = {
+        calories: 0,
+        steps: 0,
+        burnt: 0,
+        protein: 0,
+        carbs: 0,
+        fats: 0
+    };
 
     // --- THEME TOGGLE LOGIC ---
     function switchTheme(e) {
@@ -259,6 +459,17 @@
         }
     }
     toggleSwitch.addEventListener('change', switchTheme);
+
+    // --- INITIALIZATION ---
+    window.onload = async function() {
+        // Check if user already has a profile on the server
+        const res = await fetch('/get_status');
+        const data = await res.json();
+        if (data.targets) {
+            targets = data.targets;
+            toggleView('tracker');
+        }
+    };
 
     // --- CHAT LOGIC ---
     function addMessage(text, sender) {
@@ -288,11 +499,115 @@
                 body: JSON.stringify({ message: text })
             });
             const data = await response.json();
+            
+            // Update Chat
             addMessage(data.response, 'bot');
+
+            // Update Targets if provided
+            if (data.targets) {
+                targets = data.targets;
+                toggleView('tracker');
+            }
         } catch (err) {
             addMessage("⚠️ Error connecting to Dr.Health server. Ensure app.py is running.", 'bot');
         }
     }
+
+    // --- PROFILE LOGIC ---
+    async function updateProfile() {
+        const age = document.getElementById('p-age').value;
+        const sex = document.getElementById('p-sex').value;
+        const weight = document.getElementById('p-weight').value;
+        const height = document.getElementById('p-height').value;
+        const activity = document.getElementById('p-activity').value;
+
+        if (!age || !weight || !height) {
+            alert("Please fill in all fields.");
+            return;
+        }
+
+        const response = await fetch('/update_profile', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ age, sex, weight, height, activity })
+        });
+        const data = await response.json();
+        
+        addMessage(data.response, 'bot');
+        if (data.targets) {
+            targets = data.targets;
+            toggleView('tracker');
+        }
+    }
+
+    function toggleView(viewName) {
+        if (viewName === 'tracker') {
+            profileView.classList.add('hidden');
+            trackerView.classList.remove('hidden');
+            renderDashboard();
+        } else {
+            trackerView.classList.add('hidden');
+            profileView.classList.remove('hidden');
+        }
+    }
+
+    // --- DASHBOARD LOGIC ---
+    function renderDashboard() {
+        if (!targets) return;
+
+        const metrics = [
+            { id: 'calories', label: 'Calories', unit: 'kcal', color: '#ff7675' },
+            { id: 'burnt', label: 'Calories Burnt', unit: 'kcal', color: '#fab1a0' },
+            { id: 'steps', label: 'Steps', unit: 'steps', color: '#55efc4' },
+            { id: 'protein', label: 'Protein', unit: 'g', color: '#74b9ff' },
+            { id: 'carbs', label: 'Carbs', unit: 'g', color: '#ffeaa7' },
+            { id: 'fats', label: 'Fats', unit: 'g', color: '#a29bfe' }
+        ];
+
+        metricsContainer.innerHTML = '';
+
+        metrics.forEach(m => {
+            const current = currentIntake[m.id];
+            const target = targets[m.id] || 0;
+            const percentage = target > 0 ? Math.min((current / target) * 100, 100) : 0;
+
+            const card = document.createElement('div');
+            card.className = 'metric-card';
+            card.innerHTML = `
+                <div class="metric-header">
+                    <span>${m.label}</span>
+                    <span>${Math.round(percentage)}%</span>
+                </div>
+                <div class="stat-value">
+                    ${current} <span class="stat-target">/ ${target} ${m.unit}</span>
+                </div>
+                <div class="progress-container">
+                    <div class="progress-bar" style="width: ${percentage}%; background-color: ${m.color}"></div>
+                </div>
+                <div class="metric-input-group">
+                    <input type="number" placeholder="Add ${m.unit}" id="input-${m.id}">
+                    <button onclick="addMetric('${m.id}')">+</button>
+                </div>
+            `;
+            metricsContainer.appendChild(card);
+        });
+    }
+
+    // Global function for the Add buttons
+    window.addMetric = function(metricId) {
+        const input = document.getElementById(`input-${metricId}`);
+        const val = parseInt(input.value);
+        if (val && val > 0) {
+            currentIntake[metricId] += val;
+            input.value = '';
+            renderDashboard();
+            
+            // Optional: Celebrate if goal reached
+            if (currentIntake[metricId] >= targets[metricId]) {
+                addMessage(`🎉 Great job! You've hit your daily **${metricId}** goal!`, 'bot');
+            }
+        }
+    };
 
     // --- EVENT LISTENERS ---
     sendBtn.addEventListener('click', handleSend);

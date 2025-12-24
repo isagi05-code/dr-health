@@ -1,5 +1,7 @@
 import math
 import re
+import os
+from google import genai
 
 class DrHealthBot:
     """
@@ -23,6 +25,56 @@ class DrHealthBot:
             "diabetes", "ckd", "eating disorder", "pregnancy", 
             "pregnant", "kidney", "cancer", "medical"
         ]
+        
+        # Configure Gemini AI
+        api_key = os.getenv("GEMINI_API_KEY")
+        self.client = None
+        self.available_models = None  # Track what models we actually have access to
+        self.model_name = "gemini-1.5-flash"  # Default fallback
+
+        if api_key:
+            try:
+                self.client = genai.Client(api_key=api_key)
+                # Note: We defer the network call to list models until needed (see _ensure_models_loaded)
+            except Exception as e:
+                print(f"⚠️ AI Client Init Warning: {e}")
+
+    def _ensure_models_loaded(self):
+        """Lazy load models to avoid API calls on every request in serverless env."""
+        if self.available_models is not None:
+            return  # Already loaded
+
+        if not self.client:
+            return
+
+        try:
+            # Fetch models and strip 'models/' prefix for cleaner usage
+            all_models = list(self.client.models.list())
+            self.available_models = [
+                m.name.replace("models/", "") 
+                for m in all_models 
+                if "gemini" in m.name.lower()
+            ]
+            
+            # Priority list of models to try
+            preferences = [
+                "models/gemini-2.0-flash-exp",
+                "models/gemini-1.5-flash",
+                "models/gemini-1.5-flash-001",
+                "models/gemini-1.5-flash-8b",
+                "models/gemini-1.5-pro",
+                "models/gemini-pro",
+                "models/gemini-1.0-pro"
+            ]
+            
+            for pref in preferences:
+                clean_pref = pref.replace("models/", "")
+                if clean_pref in self.available_models:
+                    self.model_name = clean_pref
+                    break
+            
+        except Exception as e:
+            print(f"⚠️ Model discovery failed, using default ({self.model_name}): {e}")
 
     def process_input(self, user_input: str) -> str:
         """
@@ -45,6 +97,8 @@ class DrHealthBot:
             return self._handle_blueprint(user_input)
         elif self.state == "PHASE_4_ACTION_PLAN":
             return self._handle_action_plan(user_input)
+        elif self.state == "PHASE_5_CONSULTATION":
+            return self._handle_consultation(user_input)
         else:
             return "I'm not sure where we are. Let's start over. What is your age?"
 
@@ -54,53 +108,85 @@ class DrHealthBot:
         Note: In a real app, you would parse these values using NLP or Regex.
         For this demo, we assume the user provides them or we prompt for them.
         """
-        # --- PARSING LOGIC ---
-        # Extract numbers (Age, Weight, Height) from user input
-        nums = re.findall(r'\d+', user_input)
-        if nums and not self.profile["age"]:
-            self.profile["age"] = int(nums[0])
-            # Simple heuristics: 2nd number is weight, 3rd is height (or defaults)
-            self.profile["weight_kg"] = int(nums[1]) if len(nums) > 1 else 70
-            self.profile["height_cm"] = int(nums[2]) if len(nums) > 2 else 170
-            self.profile["sex"] = "female" if "female" in user_input.lower() else "male"
+        # 1. Parse explicit units (more accurate)
+        age_match = re.search(r'(\d+)\s*(?:years|yrs|old|y/o)', user_input, re.IGNORECASE)
+        if age_match: self.profile["age"] = int(age_match.group(1))
 
-        # Logic to check if we have collected Age, Sex, Weight, Height
-        # This is a simplified simulation of data collection
-        if not self.profile["age"]:
-            return (
-                "Welcome to Dr.Health! I'm here to create a personalized nutrition plan for you. "
-                "Let's start with the basics: **What is your age, sex, current weight, and height?**"
-            )
-        
-        # Transition state if data is collected
+        weight_match = re.search(r'(\d+)\s*(?:kg|kgs|kilograms)', user_input, re.IGNORECASE)
+        if weight_match: self.profile["weight_kg"] = int(weight_match.group(1))
+
+        height_match = re.search(r'(\d+)\s*(?:cm|cms|centimeters)', user_input, re.IGNORECASE)
+        if height_match: self.profile["height_cm"] = int(height_match.group(1))
+
+        if "female" in user_input.lower() or "woman" in user_input.lower(): self.profile["sex"] = "female"
+        elif "male" in user_input.lower() or "man" in user_input.lower(): self.profile["sex"] = "male"
+
+        # 2. Parse raw numbers if fields are still missing (Contextual fallback)
+        raw_nums = [int(x) for x in re.findall(r'\d+', user_input)]
+        if raw_nums:
+            for num in raw_nums:
+                if self.profile["age"] is None and num < 120:
+                    self.profile["age"] = num
+                elif self.profile["weight_kg"] is None and num < 600:
+                    self.profile["weight_kg"] = num
+                elif self.profile["height_cm"] is None:
+                    self.profile["height_cm"] = num
+
+        # 3. Check for missing fields and prompt conversationally
+        missing = []
+        if self.profile["age"] is None: missing.append("age")
+        if self.profile["sex"] is None: missing.append("biological sex")
+        if self.profile["weight_kg"] is None: missing.append("current weight (in kg)")
+        if self.profile["height_cm"] is None: missing.append("height (in cm)")
+
+        if missing:
+            if len(missing) == 4:
+                return "Welcome to Dr.Health! I'm here to create a personalized nutrition plan for you. To get started, could you tell me your **age** and **biological sex**?"
+            
+            # Acknowledge what we have
+            collected = []
+            if self.profile["age"]: collected.append(f"{self.profile['age']} years old")
+            if self.profile["sex"]: collected.append(self.profile["sex"])
+            if self.profile["weight_kg"]: collected.append(f"{self.profile['weight_kg']}kg")
+            
+            intro = f"Got it ({', '.join(collected)}). " if collected else ""
+            return f"{intro}I still need a few details to be accurate. What is your **{missing[0]}**?"
+
+        # 4. Transition
         self.state = "PHASE_2_LIFESTYLE"
         return (
-            "Perfect! Now, how would you describe your typical daily activity level?\n"
-            "- Sedentary (desk job, minimal exercise)\n"
-            "- Light (light exercise 1-3 days/week)\n"
-            "- Moderate (exercise 3-5 days/week)\n"
-            "- Very Active (intense exercise 6-7 days/week)"
+            f"Excellent. I have your profile: **{self.profile['age']} years old, {self.profile['sex']}, "
+            f"{self.profile['weight_kg']}kg, {self.profile['height_cm']}cm**.\n\n"
+            "Now, let's look at your energy expenditure. How would you describe your typical daily activity?\n\n"
+            "- **Sedentary**: Desk job, mostly sitting.\n"
+            "- **Light**: Standing work or light exercise 1-3x/week.\n"
+            "- **Moderate**: Active job or exercise 3-5x/week.\n"
+            "- **Very Active**: Intense physical work or daily training."
         )
 
     def _handle_lifestyle(self, user_input: str) -> str:
         """
         Phase 2: Activity level and preferences.
         """
-        # Simulating activity level parsing
-        if "sedentary" in user_input.lower():
+        # More flexible parsing
+        text = user_input.lower()
+        if any(x in text for x in ["sedentary", "desk", "sitting", "office", "inactive"]):
             self.profile["activity_level"] = "sedentary"
-        elif "light" in user_input.lower():
+        elif any(x in text for x in ["light", "walking", "casual"]):
             self.profile["activity_level"] = "light"
-        elif "moderate" in user_input.lower():
+        elif any(x in text for x in ["moderate", "gym", "running", "active"]):
             self.profile["activity_level"] = "moderate"
-        elif "active" in user_input.lower():
+        elif any(x in text for x in ["very active", "athlete", "intense", "training"]):
             self.profile["activity_level"] = "very_active"
         
         if self.profile["activity_level"]:
             self.state = "PHASE_3_BLUEPRINT"
             return self._generate_blueprint()
-        else:
-            return "Could you clarify your activity level? (Sedentary, Light, Moderate, or Very Active)"
+        
+        return (
+            "I didn't quite catch that activity level. To calculate your calories accurately, "
+            "I need to know if you are **Sedentary**, **Lightly Active**, **Moderately Active**, or **Very Active**?"
+        )
 
     def _calculate_metrics(self):
         """
@@ -145,21 +231,28 @@ class DrHealthBot:
         carbs_g = int((target_calories * 0.40) / 4)
         fats_g = int((target_calories * 0.30) / 9)
 
+        # Store targets for UI
+        self.profile["targets"] = {
+            "calories": target_calories,
+            "protein": protein_g,
+            "carbs": carbs_g,
+            "fats": fats_g,
+            "steps": 10000, # Default step goal
+            "burnt": 500    # Default active calories burnt goal
+        }
+
         response = (
-            f"Here is your personalized **Blueprint**:\n\n"
-            f"--- \n"
-            f"**BMR**: {bmr} kcal/day\n"
-            f"**TDEE**: {int(tdee)} kcal/day\n"
-            f"**Target Calories**: {target_calories} kcal (Weight Loss Goal)\n\n"
-            f"### Macro Breakdown:\n"
-            f"| Nutrient | Grams |\n"
-            f"| :--- | :--- |\n"
-            f"| Protein (30%) | **{protein_g}g** |\n"
-            f"| Carbs (40%) | **{carbs_g}g** |\n"
-            f"| Fats (30%) | **{fats_g}g** |\n"
-            f"--- \n\n"
-            f"💡 **Nutri-Tip**: Hitting your protein goal helps preserve muscle mass while in a calorie deficit!\n\n"
-            f"Do these targets feel realistic and sustainable for you?"
+            f"Based on your stats, here is your **Nutritional Blueprint**:\n\n"
+            f"Your body burns about **{int(tdee)} calories** just going about your day (TDEE). "
+            f"To reach your goals sustainably, I recommend targeting **{target_calories} calories** per day.\n\n"
+            f"### Recommended Macro Split:\n"
+            f"| Nutrient | Goal | Why? |\n"
+            f"| :--- | :--- | :--- |\n"
+            f"| **Protein** | **{protein_g}g** | Muscle repair & satiety |\n"
+            f"| **Carbs** | **{carbs_g}g** | Energy for brain & body |\n"
+            f"| **Fats** | **{fats_g}g** | Hormone health |\n\n"
+            f"💡 **Dr.Health Tip**: Don't worry about being perfect. Consistency beats perfection.\n\n"
+            f"Ready to see a sample meal plan?"
         )
         
         self.state = "PHASE_4_ACTION_PLAN"
@@ -169,14 +262,117 @@ class DrHealthBot:
         """
         Phase 4: Meal templates and tips.
         """
+        self.state = "PHASE_5_CONSULTATION"
         return (
-            "Great! Let's build your **Action Plan**.\n\n"
-            "Here is a simple 3-day template structure:\n"
-            "1. **Breakfast**: High protein + complex carb (e.g., Oatmeal with whey protein)\n"
-            "2. **Lunch**: Lean protein + veggies + healthy fat (e.g., Chicken salad with olive oil)\n"
-            "3. **Dinner**: Protein + fiber (e.g., Salmon with asparagus)\n\n"
-            "Would you like me to generate a specific grocery list for this?"
+            "Here is a simple **Action Plan** to get you started:\n\n"
+            "**Breakfast**: Oatmeal with whey protein & berries (approx. 400 kcal)\n"
+            "**Lunch**: Grilled chicken breast salad with olive oil dressing (approx. 500 kcal)\n"
+            "**Dinner**: Baked salmon with quinoa and steamed asparagus (approx. 600 kcal)\n"
+            "**Snack**: Greek yogurt or a handful of almonds.\n\n"
+            "I am now connected to my **AI Knowledge Base**. You can ask me for **any recipe**, **complex health questions**, or **custom meal ideas**!"
         )
+
+    def _handle_consultation(self, user_input: str) -> str:
+        """
+        Phase 5: AI-Powered Consultation using Google Gemini.
+        """
+        if not self.client:
+            return (
+                "⚠️ **Setup Required**: I cannot access the internet or my AI brain because the `GEMINI_API_KEY` is missing.\n\n"
+                "Please create a `.env` file in the project folder and add: `GEMINI_API_KEY=your_api_key_here`."
+            )
+        
+        # Construct a context-aware prompt
+        profile_context = (
+            f"User Profile: {self.profile.get('age')} years old, {self.profile.get('sex')}, "
+            f"{self.profile.get('weight_kg')}kg, {self.profile.get('height_cm')}cm. "
+            f"Activity Level: {self.profile.get('activity_level')}."
+        )
+        
+        prompt = (
+            f"You are Dr.Health, an advanced AI Nutritionist. {profile_context}\n"
+            f"The user asks: \"{user_input}\"\n"
+            f"Provide a highly accurate, science-based, and helpful response. "
+            f"If asking for a recipe, provide ingredients and steps. "
+            f"Format the output with Markdown (bolding, lists) for a chat interface."
+        )
+
+        # Ensure we have model access before trying to generate
+        self._ensure_models_loaded()
+
+        # 1. Fail fast if we know the key has no access
+        if self.available_models is not None and len(self.available_models) == 0:
+            return (
+                "⚠️ **Access Denied**: Your API Key is valid, but Google reports it has access to **0 models**.\n\n"
+                "**Fix**: Please generate a **new API Key** at [Google AI Studio](https://aistudio.google.com/). "
+                "Ensure your Google Cloud project has the 'Generative Language API' enabled."
+            )
+
+        # Fallback Strategy: Try multiple models if the first one fails
+        # If we have a verified list, use it. Otherwise, use defaults.
+        if self.available_models:
+            candidates = [self.model_name] + [m for m in self.available_models if m != self.model_name]
+        else:
+            candidates = [
+                self.model_name,
+                "gemini-1.5-flash",
+                "gemini-1.5-flash-001",
+                "gemini-1.5-pro",
+                "gemini-pro"
+            ]
+        
+        # Limit to top 5 to avoid long waits
+        candidates = candidates[:5]
+
+        last_error = None
+        for model in candidates:
+            try:
+                response = self.client.models.generate_content(
+                    model=model,
+                    contents=prompt
+                )
+                return response.text
+            except Exception as e:
+                print(f"⚠️ Failed with model '{model}': {e}")
+                last_error = str(e)
+                continue
+
+        return (
+            f"⚠️ **Connection Failed**: I tried multiple AI models but couldn't connect.\n\n"
+            f"**Error Details**: {last_error}\n\n"
+            "**Fix**: Please verify your API Key at [Google AI Studio](https://aistudio.google.com/). "
+            "Ensure it is active and has the 'Generative Language API' enabled."
+        )
+
+    def set_profile_direct(self, age, sex, weight, height, activity):
+        """
+        Directly sets the profile and generates the plan, bypassing chat discovery.
+        """
+        self.profile["age"] = int(age)
+        self.profile["sex"] = sex.lower()
+        self.profile["weight_kg"] = int(weight)
+        self.profile["height_cm"] = int(height)
+        self.profile["activity_level"] = activity.lower()
+        
+        return self._generate_blueprint()
+
+    def to_dict(self):
+        """Export state for session storage (Vercel/Serverless support)."""
+        return {
+            "state": self.state,
+            "profile": self.profile,
+            "available_models": self.available_models,
+            "model_name": self.model_name
+        }
+
+    def from_dict(self, data):
+        """Import state from session storage."""
+        if not data:
+            return
+        self.state = data.get("state", self.state)
+        self.profile = data.get("profile", self.profile)
+        self.available_models = data.get("available_models", self.available_models)
+        self.model_name = data.get("model_name", self.model_name)
 
 # Example Usage
 if __name__ == "__main__":

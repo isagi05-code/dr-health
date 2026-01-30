@@ -1,6 +1,4 @@
-r"""
-c:\Users\HP\OneDrive\Desktop\dr.health\app.py
-"""
+#
 import os
 import importlib.util
 from dotenv import load_dotenv

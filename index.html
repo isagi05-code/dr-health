@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dr.Health AI Interface</title>
-#    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
@@ -22,7 +22,7 @@
             --msg-user-text: #ffffff;
             --border-color: rgba(255, 255, 255, 0.6);
             --shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
-#            --glass-blur: 20px;
+            --glass-blur: 20px;
         }
 
         [data-theme="dark"] {
@@ -42,7 +42,7 @@
         }
 
         /* --- GLOBAL STYLES --- */
-#        *, *::before, *::after {
+        *, *::before, *::after {
             box-sizing: border-box;
         }
 
@@ -59,7 +59,7 @@
             align-items: center;
             overflow: hidden;
         }
-#
+
         @keyframes gradientBG {
             0% { background-position: 0% 50%; }
             50% { background-position: 100% 50%; }
@@ -212,7 +212,7 @@
 
         input[type="text"], input[type="number"] {
             flex: 1;
-#            min-width: 0;
+            min-width: 0;
             padding: 15px 20px;
             border-radius: 12px;
             border: 1px solid var(--border-color);
@@ -280,9 +280,11 @@
         /* --- DASHBOARD SECTION --- */
         .dashboard-section {
             flex: 1;
+            min-width: 0;
             background: rgba(0,0,0,0.02);
             padding: 30px;
             margin-top: 70px;
+            overflow-x: hidden;
             overflow-y: auto;
             display: flex;
             flex-direction: column;
@@ -325,6 +327,8 @@
         .metric-input-group {
             display: flex;
             gap: 10px;
+            width: 100%;
+            min-width: 0;
         }
 
         .metric-input-group input {
@@ -357,8 +361,15 @@
             display: flex;
             flex-direction: column;
             gap: 15px;
+            overflow: hidden;
         }
-#
+
+        .profile-form input,
+        .profile-form select {
+            min-width: 0;
+            width: 100%;
+        }
+
         /* Fix profile inputs to match select height */
         .profile-form .metric-input-group input {
             padding: 15px 20px;
@@ -528,7 +539,7 @@
         // Auto scroll to bottom
         chatWindow.scrollTop = chatWindow.scrollHeight;
     }
-#
+
     function showLoading() {
         const msgDiv = document.createElement('div');
         msgDiv.classList.add('message', 'bot-msg');
@@ -555,7 +566,7 @@
         // 1. Add User Message
         addMessage(text, 'user');
         userInput.value = '';
-#
+
         showLoading();
 
         // 2. Send to Backend
@@ -567,7 +578,7 @@
             });
             const data = await response.json();
             
- #           removeLoading();
+            removeLoading();
             // Update Chat
             addMessage(data.response, 'bot');
 
@@ -577,7 +588,7 @@
                 toggleView('tracker');
             }
         } catch (err) {
- #           removeLoading();
+            removeLoading();
             addMessage("⚠️ Error connecting to Dr.Health server. Ensure app.py is running.", 'bot');
         }
     }
@@ -594,7 +605,7 @@
             alert("Please fill in all fields.");
             return;
         }
-#
+
         showLoading();
 
         const response = await fetch('/update_profile', {
@@ -604,7 +615,7 @@
         });
         const data = await response.json();
         
- #       removeLoading();
+        removeLoading();
         addMessage(data.response, 'bot');
         if (data.targets) {
             targets = data.targets;
